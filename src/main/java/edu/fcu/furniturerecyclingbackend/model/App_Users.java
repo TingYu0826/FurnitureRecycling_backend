@@ -93,5 +93,15 @@ public class App_Users {
         this.address = address;
     }
 
+    @Column(name = "line_user_id", unique = true)
+    private String lineUserId;
+
+    public String getLineUserId() {
+        return lineUserId;
+    }
+
+    public void setLineUserId(String lineUserId) {
+        this.lineUserId = lineUserId;
+    }
     // Override toString, equals, and hashCode if necessary
 }

@@ -41,6 +41,21 @@ public class AppUsersService {
         return null;  // 若沒有此使用者，則返回 null
     }
 
+
+    public void createOrUpdateFromLine(String lineId, String name, String pictureUrl) {
+        App_Users user = appUsersRepository.findByLineUserId(lineId)
+                .orElseGet(() -> {
+                    App_Users newUser = new App_Users();
+                    newUser.setLineUserId(lineId);
+                    return newUser;
+                });
+
+        user.setFullName(name);
+        appUsersRepository.save(user);
+    }
+    public Optional<App_Users> getUserByLineUserId(String lineUserId) {
+        return appUsersRepository.findByLineUserId(lineUserId);
+    }
     // 刪除使用者
     public void deleteUser(UUID userId) {
         appUsersRepository.deleteById(userId);
