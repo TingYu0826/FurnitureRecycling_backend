@@ -11,7 +11,6 @@ import java.util.UUID;
 public class AppUsersService {
 
     private final AppUsersRepository appUsersRepository;
-
     @Autowired
     public AppUsersService(AppUsersRepository appUsersRepository) {
         this.appUsersRepository = appUsersRepository;
