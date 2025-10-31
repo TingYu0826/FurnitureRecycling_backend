@@ -30,6 +30,9 @@ public class LineAuthController {
     @Value("${line.channel-id}")
     private String channelId;
 
+    @Value("${line.token-algorithm}")
+    private String tokenAlgorithm;
+
     @Value("${line.channel-secret}")
     private String channelSecret;
 
