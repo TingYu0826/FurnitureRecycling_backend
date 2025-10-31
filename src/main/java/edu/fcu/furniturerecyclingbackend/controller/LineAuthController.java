@@ -1,15 +1,27 @@
 package edu.fcu.furniturerecyclingbackend.controller;
 
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import edu.fcu.furniturerecyclingbackend.model.App_Users;
 import edu.fcu.furniturerecyclingbackend.service.AppUsersService;
+import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.http.*;
-import org.json.JSONObject;
 
-import java.util.*;
+import java.net.URL;
+import java.text.ParseException;
+import java.util.Optional;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/auth/line")
@@ -31,7 +43,6 @@ public class LineAuthController {
         this.appUsersService = appUsersService;
     }
 
-    // Step 1: 導向 LINE 登入頁面
     @GetMapping("/login")
     public ResponseEntity<Void> redirectToLineLogin() {
         String lineAuthUrl = "https://access.line.me/oauth2/v2.1/authorize" +
@@ -39,18 +50,17 @@ public class LineAuthController {
                 "&client_id=" + channelId +
                 "&redirect_uri=" + redirectUri +
                 "&scope=profile%20openid%20email" +
-                "&state=abc123"; // state 可自訂防止CSRF
+                "&state=abc123";
         return ResponseEntity.status(HttpStatus.FOUND)
                 .header("Location", lineAuthUrl)
                 .build();
     }
 
-    // Step 2: LINE 會在使用者授權後，redirect 回這裡，附帶 code
     @GetMapping("/callback")
-    public ResponseEntity<String> handleLineCallback(@RequestParam("code") String code) {
+    public ResponseEntity<String> handleLineCallback(@RequestParam("code") String code) throws Exception {
         RestTemplate restTemplate = new RestTemplate();
 
-        // 換 Access Token
+        // 取得 token
         String tokenUrl = "https://api.line.me/oauth2/v2.1/token";
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
@@ -65,36 +75,78 @@ public class LineAuthController {
         ResponseEntity<String> response = restTemplate.exchange(tokenUrl, HttpMethod.POST, request, String.class);
 
         JSONObject tokenResponse = new JSONObject(response.getBody());
-        String accessToken = tokenResponse.getString("access_token");
+        String idToken = tokenResponse.getString("id_token");
 
-        // 用 Access Token 取得使用者資料
-        HttpHeaders profileHeader = new HttpHeaders();
-        profileHeader.setBearerAuth(accessToken);
-        HttpEntity<Void> profileRequest = new HttpEntity<>(profileHeader);
+        JWTClaimsSet claims = null;
 
-        ResponseEntity<String> profileResponse = restTemplate.exchange(
-                "https://api.line.me/v2/profile", HttpMethod.GET, profileRequest, String.class);
+        // 嘗試 RS256
+        try {
+            claims = verifyWithRS256(idToken);
+        } catch (Exception e) {
+            System.out.println("RS256 驗證失敗，嘗試 HS256...");
+            // RS256 失敗，再嘗試 HS256
+            claims = verifyWithHS256(idToken, channelSecret);
+        }
 
-        JSONObject profile = new JSONObject(profileResponse.getBody());
-        String lineUserId = profile.getString("userId");
-        String displayName = profile.getString("displayName");
+        if (claims == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("ID Token 驗證失敗");
+        }
 
-        // 嘗試從資料庫找使用者
+        // 取得使用者資訊
+        String lineUserId = claims.getSubject();
+        String displayName = claims.getStringClaim("name");
+        String email = claims.getStringClaim("email");
+
         Optional<App_Users> existingUser = appUsersService.getUserByLineUserId(lineUserId);
         App_Users user;
         if (existingUser.isPresent()) {
             user = existingUser.get();
         } else {
-            // 若沒有該 user，則自動註冊一個
             user = new App_Users();
             user.setUserId(UUID.randomUUID());
             user.setFullName(displayName);
             user.setLineUserId(lineUserId);
-            user.setPasswordHash(""); // LINE 登入不需要密碼
+            user.setEmail(email);
+            user.setPasswordHash("");
             appUsersService.createUser(user);
         }
 
         return ResponseEntity.ok("LINE 登入成功！使用者：" + user.getFullName());
     }
+
+    private JWTClaimsSet verifyWithRS256(String idToken) throws Exception {
+        SignedJWT signedJWT = SignedJWT.parse(idToken);
+
+        URL jwksUrl = new URL("https://api.line.me/oauth2/v2.1/certs");
+        JWKSet publicKeys = JWKSet.load(jwksUrl);
+        JWK jwk = publicKeys.getKeyByKeyId(signedJWT.getHeader().getKeyID());
+        if (jwk == null) return null;
+
+        RSAKey rsaKey = (RSAKey) jwk;
+        RSASSAVerifier verifier = new RSASSAVerifier(rsaKey);
+
+        if (!signedJWT.verify(verifier)) return null;
+
+        JWTClaimsSet claims = signedJWT.getJWTClaimsSet();
+
+        if (!claims.getAudience().contains(channelId)) return null;
+        if (claims.getExpirationTime().before(new java.util.Date())) return null;
+
+        return claims;
+    }
+
+    private JWTClaimsSet verifyWithHS256(String idToken, String secret) throws ParseException, JOSEException {
+        SignedJWT signedJWT = SignedJWT.parse(idToken);
+
+        MACVerifier verifier = new MACVerifier(secret);
+        if (!signedJWT.verify(verifier)) return null;
+
+        JWTClaimsSet claims = signedJWT.getJWTClaimsSet();
+        if (!claims.getAudience().contains(channelId)) return null;
+        if (claims.getExpirationTime().before(new java.util.Date())) return null;
+
+        return claims;
+    }
 }
+
 
