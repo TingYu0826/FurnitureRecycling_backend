@@ -69,7 +69,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleAll(Exception ex) {
-        // log full stacktrace for server-side debugging, but return a generic message to clients
+        // 印出完整 stacktrace 方便除錯
+        ex.printStackTrace();
         logger.error("Unhandled exception caught by GlobalExceptionHandler", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
                 "error", "Internal Server Error",
