@@ -7,7 +7,7 @@ RUN mvn -q -DskipTests dependency:go-offline
 
 # 複製原始碼並打包
 COPY src ./src
-RUN mvn -q -DskipTests clean package
+RUN mvn -q -DskipTests clean package spring-boot:repackage
 
 # ========= Run Stage =========
 FROM eclipse-temurin:21-jre-jammy
