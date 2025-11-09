@@ -15,7 +15,7 @@ FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 
 # 從上一階段複製打包好的 jar
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /app/target/Furniture-recycling-backend-0.0.1-SNAPSHOT.jar app.jar
 
 EXPOSE 8080
 
