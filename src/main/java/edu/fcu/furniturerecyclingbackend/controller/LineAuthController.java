@@ -4,6 +4,7 @@ import edu.fcu.furniturerecyclingbackend.service.LineLoginService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 
@@ -30,5 +31,24 @@ public class LineAuthController {
     public void login(HttpServletResponse response) throws IOException {
         String url = lineLoginService.buildAuthorizeUrl();
         response.sendRedirect(url);
+    }
+
+    /**
+     * LINE 登入回調 API
+     * 接收 LINE 授權回傳的資料，並處理使用者登入
+     * @param code 授權碼
+     * @param state 狀態碼
+     * @param error 錯誤訊息
+     * @param response 回應物件
+     * @throws IOException 異常處理
+     */
+    @GetMapping("/callback")
+    public void callback(
+            @RequestParam(name = "code", required = false) String code,
+            @RequestParam(name = "state", required = false) String state,
+            @RequestParam(name = "error", required = false) String error,
+            HttpServletResponse response
+    ) throws IOException {
+        lineLoginService.handleCallback(code, state, error, response);
     }
 }
