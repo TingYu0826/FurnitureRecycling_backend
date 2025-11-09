@@ -176,4 +176,15 @@ public class LineAuthService {
         }
         throw new RuntimeException("LINE user not bound");
     }
+
+    /**
+     * 產生暫時 token，供新會員註冊流程用
+     * @param profile LINE 回傳的基本資料
+     * @return 暫時 JWT token
+     */
+    public String generateTempLineBindToken(LineProfile profile) {
+        // TODO: 請用正式 JWT 工具簽發，這裡僅示意
+        // 可將 profile 內容序列化進 JWT payload
+        return "TEMP_LINE_TOKEN_" + profile.getLineUserId();
+    }
 }

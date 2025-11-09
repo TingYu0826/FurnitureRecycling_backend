@@ -9,9 +9,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.lang.NonNull;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +32,9 @@ public class LineAuthController {
     // 注入 LINE 登入服務層
     private final LineAuthService lineAuthService;
     private static final Logger logger = LoggerFactory.getLogger(LineAuthController.class);
+
+    @Value("${app.frontend-base-url}")
+    private String frontendBaseUrl;
 
     /**
      * LINE 登入 API
@@ -50,37 +59,38 @@ public class LineAuthController {
      * @param code LINE 授權回傳 code
      * @param state LINE 授權回傳 state
      * @param session 使用者 session
-     * @param resp 回應物件
+     * @return ResponseEntity<Void> 302 redirect
      */
     @GetMapping("/callback")
-    public void callback(@RequestParam String code, @RequestParam String state,
-                         @NonNull HttpSession session, @NonNull HttpServletResponse resp) throws IOException {
+    public ResponseEntity<Void> callback(@RequestParam String code, @RequestParam String state,
+                                         @NonNull HttpSession session) {
         // 驗證 state 防止 CSRF
         if (!state.equals(session.getAttribute("LINE_STATE"))) {
-            resp.sendError(400, "Invalid state"); return;
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
-        // 交換 code 取得 token
         var token = lineAuthService.exchangeCodeForToken(code);
         try {
-            // 驗證 id_token 並取得 LINE 使用者資料
             var profile = lineAuthService.verifyIdTokenAndExtractProfile(
                     token.idToken(), (String) session.getAttribute("LINE_NONCE"));
-            // 判斷是否已綁定會員
             boolean isBound = lineAuthService.isLineUserBound(profile.getLineUserId());
             if (isBound) {
-                // 已綁定：建立登入狀態，回傳 JWT 並導向 application 頁
+                // 舊會員：產生正式 JWT，導向 application
                 String jwt = lineAuthService.loginWithLineUser(profile.getLineUserId());
-                session.setAttribute("JWT", jwt); // 建立 session 狀態
-                resp.sendRedirect("/application"); // 導向 application 頁
+                String redirectUrl = frontendBaseUrl + "/application?token=" + URLEncoder.encode(jwt, StandardCharsets.UTF_8);
+                HttpHeaders headers = new HttpHeaders();
+                headers.set(HttpHeaders.LOCATION, redirectUrl);
+                return new ResponseEntity<>(headers, HttpStatus.FOUND);
             } else {
-                // 未綁定：回傳 LINE profile 給前端，進入基本資料填寫頁
-                session.setAttribute("LINE_PROFILE", profile); // 暫存 profile
-                resp.setContentType("application/json; charset=UTF-8");
-                resp.getWriter().write(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(profile));
+                // 新會員：產生暫時 token，導向 register
+                String tempToken = lineAuthService.generateTempLineBindToken(profile);
+                String redirectUrl = frontendBaseUrl + "/register?lineToken=" + URLEncoder.encode(tempToken, StandardCharsets.UTF_8);
+                HttpHeaders headers = new HttpHeaders();
+                headers.set(HttpHeaders.LOCATION, redirectUrl);
+                return new ResponseEntity<>(headers, HttpStatus.FOUND);
             }
         } catch (Exception e) {
             logger.error("verify id_token failed", e);
-            resp.sendError(500, "verify id_token failed: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
 }
