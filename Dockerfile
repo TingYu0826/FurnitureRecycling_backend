@@ -1,23 +1,22 @@
-# 第一步：用 Maven 建置專案
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
-# 先複製 pom.xml，下載相依，加快之後 build 速度
+# 複製 pom.xml 並預先下載相依，加快 build
 COPY pom.xml .
 RUN mvn -q -DskipTests dependency:go-offline
 
-# 再複製原始碼，正式 build
+# 複製原始碼並打包
 COPY src ./src
 RUN mvn -q -DskipTests clean package
 
-# 第二步：用比較輕量的 JRE 跑
+# ========= Run Stage =========
 FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 
-# 從上一階段複製打包好的 jar
-COPY --from=build /app/target/Furniture-recycling-backend-0.0.1-SNAPSHOT.jar app.jar
+# 把實際產生的 jar 複製進來並命名為 app.jar
+COPY --from=build /app/target/Furniture-recycling-backend-0.0.1-SNAPSHOT.jar /app/app.jar
 
 EXPOSE 8080
 
-# 啟動 Spring Boot
-ENTRYPOINT ["java","-jar","/app.jar"]
+# 注意：這裡是 app.jar（相對路徑），對應 /app/app.jar
+ENTRYPOINT ["java","-jar","app.jar"]
