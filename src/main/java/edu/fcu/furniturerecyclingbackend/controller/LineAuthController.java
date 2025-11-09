@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
  * 處理 LINE OAuth2 登入流程的 API，包含登入與 callback。
  */
 @RestController // 標註為 REST API Controller
-@RequestMapping("/auth/line") // 所有 API 路徑前綴
+@RequestMapping("/api/line") // 所有 API 路徑前綴，符合 prompt.md 規範
 @RequiredArgsConstructor // 自動產生建構子注入 lineAuthService
 public class LineAuthController {
     // 注入 LINE 登入服務層
