@@ -178,33 +178,13 @@ public class LineAuthService {
     }
 
     /**
-     * 查詢或建立/更新使用者
+     * 產生暫時 token，供新會員註冊流程用
+     * @param profile LINE 回傳的基本資料
+     * @return 暫時 JWT token
      */
-    public edu.fcu.furniturerecyclingbackend.model.AppUsers findOrCreateOrUpdateUser(edu.fcu.furniturerecyclingbackend.dto.LineProfile profile) {
-        var opt = appUsersRepository.findByLineUserId(profile.getLineUserId());
-        if (opt.isPresent()) {
-            // 更新 displayName, pictureUrl, email
-            var user = opt.get();
-            user.setLineDisplayName(profile.getDisplayName());
-            user.setLinePictureUrl(profile.getPictureUrl());
-            user.setLineEmail(profile.getEmail());
-            return appUsersRepository.save(user);
-        } else {
-            var user = new edu.fcu.furniturerecyclingbackend.model.AppUsers();
-            user.setLineUserId(profile.getLineUserId());
-            user.setLineDisplayName(profile.getDisplayName());
-            user.setLinePictureUrl(profile.getPictureUrl());
-            user.setLineEmail(profile.getEmail());
-            user.setLineBoundAt(java.time.OffsetDateTime.now());
-            user.setFullName(profile.getDisplayName()); // 預設用 displayName
-            return appUsersRepository.save(user);
-        }
-    }
-
-    /**
-     * 依 LINE userId 查詢 user
-     */
-    public java.util.Optional<edu.fcu.furniturerecyclingbackend.model.AppUsers> getUserByLineUserId(String lineUserId) {
-        return appUsersRepository.findByLineUserId(lineUserId);
+    public String generateTempLineBindToken(LineProfile profile) {
+        // TODO: 請用正式 JWT 工具簽發，這裡僅示意
+        // 可將 profile 內容序列化進 JWT payload
+        return "TEMP_LINE_TOKEN_" + profile.getLineUserId();
     }
 }

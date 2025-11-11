@@ -1,194 +1,195 @@
-你現在是這個專題的後端負責人，專案是 Spring Boot 專案「FurnitureRecycling」，已經有初步的 LINE Login 串接，可以透過 https://<ngrok-domain>.ngrok-free.app/auth/line/login 開啟 LINE 同意畫面，並在 callback 拿到 JSON 資料。接下來請你在「目前這個 commit（還沒有 Render/雲端整合、只有 ngrok 免費版 callback 的版本）」上，幫我完成一套乾淨、可供前端直接使用的後端整合。
+請幫我改進這個 LINE 登入 callback 控制器的邏輯：
 
-重要前提：
+目前程式會在使用者登入 LINE 並同意授權後，直接回傳一個 JSON（包含 lineUserId、displayName、email、pictureUrl）。  
+我要改成以下邏輯：
 
-不要引入 Render / Docker / 雲端相關設定。
+---
+【登入流程邏輯】
 
-不要改壞現在已經可以正常跑的 LINE Login 流程。
+1️⃣ 使用者從 LINE 登入完成後，LINE 平台會回傳一個 id_token。
+我們在後端驗證 id_token、解析出 lineUserId、displayName、email、pictureUrl。
 
-所有設定維持在本機開發 + ngrok 的前提下運作。
+2️⃣ 後端拿 lineUserId 去資料庫（app_users）查：
+- 如果找到 → 表示使用者已綁定過 → 直接登入成功。
+- 如果沒找到 → 表示新會員 → 需要去填寫基本資料。
 
-程式碼要保持清楚結構，方便之後更換固定 ngrok 網址或改成正式網域。
+3️⃣ 登入成功（舊會員）：
+- 產生正式 JWT（例如用 jwtService.generateAccessToken(user)）
+- 使用 HTTP 302 redirect 導向前端的 application 頁面，例如：
+  https://furniturerecycling-frontend.onrender.com/application?token={jwt}
 
-一、環境 & 設定
+4️⃣ 首次綁定（新會員）：
+- 將 LINE 回傳的基本資料（lineUserId、displayName、email、pictureUrl）包成一顆暫時 token（例如 jwtService.generateTempLineBindToken(profile)）
+- 使用 HTTP 302 redirect 導向前端的基本資料填寫頁面：
+  https://furniturerecycling-frontend.onrender.com/register?lineToken={tempToken}
 
-確認 application.properties 使用以下結構（請根據現有檔案調整，而不是整個重砍）：
+---
+【實作細節】
 
-保留目前可用的 DB 設定（Supabase PostgreSQL）。
+- 方法 URL: GET /api/line/callback
+- 回傳型別用 ResponseEntity<Void> 並搭配 HttpStatus.FOUND (302)
+- 加上 HttpHeaders.LOCATION 設定 redirect 目標
+- 如果要組 redirect URL，記得使用 URLEncoder.encode(jwt, StandardCharsets.UTF_8)
+- frontendBaseUrl 記得可以用 @Value("${app.frontend-base-url}") 取自設定檔
 
-保留目前可用的 LINE Channel 設定欄位：
+---
+請依照上述邏輯重構 handleLineCallback 方法，確保：
+- 舊會員導向 /application?token=JWT
+- 新會員導向 /register?lineToken=TEMP_TOKEN
+- 不再回傳 JSON 給瀏覽器
 
-line.channel-id
 
-line.channel-secret
 
-line.callback-url
 
-line.authorize-url
+請幫我全面檢查並修正 Spring Boot 專案中的 LINE Login callback 實作，
+因為目前流程是：
 
-line.token-url
+1. /auth/line/login 正常，會導到 LINE 的登入頁面。
+2. 使用者在 LINE 頁面按「登入」後，被導回 /auth/line/callback。
+3. /auth/line/callback 現在回傳 500，GlobalExceptionHandler 印出 "Unhandled exception caught by GlobalExceptionHandler"。
 
-line.jwks-url
+請你針對以下項目，實際打開並修改程式碼（尤其是 LineAuthController、LineLoginService 或相關類別）：
 
-line.scope
+【1】確認 callback endpoint 正確存在且路徑一致
+- 檢查是否有類似：
 
-確保 line.callback-url 只是一個「可被更換」的設定值，不要在程式碼裡寫死網址。
+  @RestController
+  @RequestMapping("/auth/line")
+  public class LineAuthController {
 
-目前先假設會用 ngrok 免費版，callback URL 會手動填進 application.properties。
+      private final LineLoginService lineLoginService;
 
-不要加入 Spring Profiles、不要用 ${DB_URL} 這種 env placeholder，全部維持單一 application.properties，單機開發可跑即可。
+      public LineAuthController(LineLoginService lineLoginService) {
+          this.lineLoginService = lineLoginService;
+      }
 
-二、LINE Login 後端流程整理
+      @GetMapping("/callback")
+      public void callback(
+              @RequestParam(name = "code", required = false) String code,
+              @RequestParam(name = "state", required = false) String state,
+              @RequestParam(name = "error", required = false) String error,
+              HttpServletResponse response
+      ) throws IOException {
+          lineLoginService.handleCallback(code, state, error, response);
+      }
+  }
 
-在現有基礎上，請你完成並整理以下結構，使用清楚的 service / controller 分層：
+- 如果目前的路徑不是 `/auth/line/callback` 或參數沒接 `code` / `state` / `error`，請修正為上述形式。
+- 確認這個路徑與 application.properties 的 line.callback-url 完全一致：
+  line.callback-url=https://furniturerecycling-backend.onrender.com/auth/line/callback
 
-Controller：LineAuthController
+【2】在 LineLoginService 裡實作 handleCallback，並加上完整錯誤 log
 
-GET /auth/line/login
+請建立或更新：
 
-回傳 302 redirect 到 LINE 授權頁（用配置值組合 authorize url、client_id、redirect_uri、scope、state）。
+@Service
+public class LineLoginService {
 
-GET /auth/line/callback
+      @Value("${line.channel-id}")
+      private String channelId;
 
-接收 code 和 state。
+      @Value("${line.channel-secret}")
+      private String channelSecret;
 
-呼叫 service 交換 access token / id_token。
+      @Value("${line.callback-url}")
+      private String redirectUri;
 
-驗證 id_token（用 LINE 的 jwks）。
+      @Value("${line.token-url}")
+      private String tokenUrl;
 
-從 id_token 或 userinfo 中取得：
+      @Value("${line.authorize-url}")
+      private String authorizeUrl;
 
-lineUserId (sub)
+      @Value("${app.frontend-base-url}")
+      private String frontendBaseUrl;
 
-displayName
+      private final RestTemplate restTemplate = new RestTemplate();
 
-picture
+      public void handleCallback(String code, String state, String error, HttpServletResponse response) throws IOException {
+          // 1. 處理 LINE 回傳錯誤
+          if (error != null) {
+              throw new IllegalStateException("LINE Login callback error: " + error);
+          }
+          if (code == null || code.isBlank()) {
+              throw new IllegalStateException("LINE Login callback missing 'code' parameter");
+          }
 
-email (如果 scope 有且有回傳)
+          // 2. 檢查必要設定
+          if (channelId == null || channelId.isBlank()) {
+              throw new IllegalStateException("LINE Login 設定錯誤：line.channel-id 未設定");
+          }
+          if (channelSecret == null || channelSecret.isBlank()) {
+              throw new IllegalStateException("LINE Login 設定錯誤：line.channel-secret 未設定");
+          }
+          if (redirectUri == null || redirectUri.isBlank()) {
+              throw new IllegalStateException("LINE Login 設定錯誤：line.callback-url 未設定");
+          }
 
-呼叫 domain service 完成：
+          // 3. 呼叫 LINE token API 換取 access_token / id_token
+          try {
+              MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+              form.add("grant_type", "authorization_code");
+              form.add("code", code);
+              form.add("redirect_uri", redirectUri);
+              form.add("client_id", channelId);
+              form.add("client_secret", channelSecret);
 
-若該 lineUserId 對應的使用者不存在 → 建立一個 User（或 Member）資料。
+              HttpHeaders headers = new HttpHeaders();
+              headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
 
-若已存在 → 更新必要欄位（例如名稱、大頭照）。
+              HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(form, headers);
 
-最後回傳 JSON 給前端，格式請統一，例如：
+              ResponseEntity<String> tokenResponse = restTemplate.postForEntity(tokenUrl, request, String.class);
 
-{
-"success": true,
-"lineUserId": "...",
-"displayName": "...",
-"email": "...",
-"jwt": "如果你有要簽一個簡單 token，可以在這放，沒有就先留 null",
-"message": "LINE login success"
+              if (!tokenResponse.getStatusCode().is2xxSuccessful()) {
+                  // 把 LINE 回傳的錯誤 body log 出來，方便在 Render logs 看到原因
+                  throw new IllegalStateException("LINE token API 呼叫失敗，狀態碼: "
+                          + tokenResponse.getStatusCodeValue()
+                          + "，回應內容: " + tokenResponse.getBody());
+              }
+
+              // TODO: 這裡解析 tokenResponse.getBody()，取出 id_token / access_token，
+              // 驗證 id_token (若有需要)，再建立或登入本系統使用者，發 JWT 或 session。
+              // 現在至少不要拋出例外，以便確認 callback 流程正常。
+
+              // 4. 成功後導回前端（目前先導回首頁或固定路徑）
+              String redirectTo = frontendBaseUrl + "/line-login-success";
+              response.sendRedirect(redirectTo);
+
+          } catch (Exception ex) {
+              // 讓 GlobalExceptionHandler 可以看到完整 stack trace
+              throw new IllegalStateException("LINE Login callback 流程發生例外", ex);
+          }
+      }
 }
 
+【3】避免 500 卻看不到錯誤原因
+- 確認 GlobalExceptionHandler 的 Exception handler 是：
 
-不要在這個階段做畫面渲染，只回 JSON，之後會交給前端處理導頁。
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<Object> handleException(Exception ex) {
+  log.error("Unhandled exception caught by GlobalExceptionHandler", ex);
+  Map<String, Object> body = new HashMap<>();
+  body.put("error", "Internal Server Error");
+  body.put("message", "伺服器發生錯誤，請稍後再試或聯絡系統管理員");
+  return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+  }
 
-Service：LineAuthService
+- 一定要把 ex 傳進 log.error，這樣我在 Render Logs 中可以直接看到真實錯誤（包含 LINE token API 的回應）。
 
-負責：
+【4】檢查設定是否與 callback 實作一致
 
-建立 LINE authorize URL。
+請再幫我確認：
 
-呼叫 token API 拿 access_token / id_token。
+- application.properties 中：
+  line.channel-id、line.channel-secret、line.callback-url、line.token-url、line.authorize-url、app.frontend-base-url 都存在且拼字正確。
+- callback-url 與 LINE Developers 後台設定的 Callback URL 完全一致。
+- handleCallback 使用的 redirectUri 就是 line.callback-url，不要混用其它 key。
 
-驗證 id_token（簽章＋aud＋iss）。
+【5】最後請列出你修改了哪些檔案與重點變更
 
-回傳標準化的 LineProfile DTO 給 controller。
+完成後請輸出：
+- 修改檔案清單
+- 每個檔案修改的重點說明（例如：修正 callback 參數、補上 token API 呼叫錯誤處理、補 log 等）
+- 確保 /auth/line/login → LINE → /auth/line/callback → redirect 到前端 的流程在程式碼上是閉合且不會再無腦丟 500。
 
-Repository / Entity：
-
-建立或整理一個 User 或 Member entity（若專案已經有，就沿用）：
-
-至少包含：
-
-id（主鍵）
-
-lineUserId（唯一，用來識別 LINE 帳號）
-
-displayName
-
-email（可為 null）
-
-pictureUrl（可為 null）
-
-其他跟專題有關欄位（例如角色、建立時間）
-
-建立對應的 JPA Repository。
-
-在 LineAuthService 中注入 repository，實作「查詢或新增使用者」的邏輯。
-
-三、提供前端會用到的 API（後端部分先完成）
-
-在這一階段，請新增或確認以下 API 存在，之後前端會直接打這些：
-
-GET /api/auth/line/login-url
-
-回傳一個 JSON：
-
-{
-"url": "實際要 redirect 去的 LINE login URL"
-}
-
-
-讓前端可以用 window.location = url 觸發 LINE 登入。
-
-GET /api/auth/me
-
-模擬之後登入狀態：
-
-暫時可以先用簡單方式（例如把 lineUserId 放在 session 或暫時用 query 測試）。
-
-回傳當前登入使用者（若有）的資料：
-
-{
-"isAuthenticated": true/false,
-"user": { ...對應 User 資料... }
-}
-
-
-這部分結構好即可，不一定要做完整安全性機制，先讓前端有介面可以串。
-
-保留既有與大型垃圾預約、用戶資料、紀錄相關的 API，不要刪除，之後前端會直接打這些。
-
-四、程式品質要求
-
-把與 LINE 整合的邏輯集中在清楚的 package，例如：
-
-com.furniture.recycling.line
-
-底下分 controller, service, dto, config
-
-避免在 controller 裡面出現一大坨 HTTP 呼叫 + 驗證的邏輯，盡量放到 service。
-
-所有 URL path 統一、語意清楚，避免魔法字串散落。
-
-你修改後，專案必須：
-
-可以編譯
-
-可以啟動
-
-在本機使用 ngrok 暴露後，可以完成：
-
-/auth/line/login 導去 LINE
-
-/auth/line/callback 正常取得資料，寫入/更新資料庫
-
-/api/auth/line/login-url 回傳可用的登入 URL
-
-/api/auth/me 回傳測試用登入狀態
-
-五、限制條件（一定要遵守）
-
-不要幫我加 Render、Docker、Kubernetes、CI/CD。
-
-不要改成一定要用環境變數才能跑，保持 application.properties 即裝即跑。
-
-不要移除目前已經存在的、跟專題功能有關的 REST API。
-
-如需新增類別、DTO、service，請直接在專案適當 package 中新增，不要只丟在同一支檔案。
-
-做完後，請列出你新增/修改的檔案清單，簡要說明每支檔案的用途，讓我可以逐一檢查與測試。
