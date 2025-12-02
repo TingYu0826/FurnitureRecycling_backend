@@ -43,7 +43,7 @@ public class ApplicationRequestDto {
 
     /**
      * 家具申請項目列表
-     * 每個項目包含：主類型、細分選項、數量、照片網址
+     * 每個項目包含：主類型、細分選項、數量、照片（已改 images）
      */
     @NotNull(message = "items 為必填欄位")
     private List<FurnitureItemDto> items;
@@ -59,7 +59,7 @@ public class ApplicationRequestDto {
      * length_m, width_m, height_m: 尺寸
      * variant_code: 版本/型號
      * item_count: 計數欄位
-     * photos: 照片網址清單
+     * images: [{url, name}]
      */
     @Data
     public static class FurnitureItemDto {
@@ -69,8 +69,8 @@ public class ApplicationRequestDto {
         private String itemName;
         @Min(value = 1, message = "quantity 必須大於 0")
         private Integer quantity;
-        @NotNull(message = "photos 為必填欄位")
-        private List<String> photos;
+        @NotNull(message = "images 為必填欄位")
+        private List<ApplicationItemImageDto> images;
         private Double lengthM;
         private Double widthM;
         private Double heightM;

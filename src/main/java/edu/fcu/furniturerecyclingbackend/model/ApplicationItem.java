@@ -15,7 +15,7 @@ import java.util.UUID;
 /**
  * ApplicationItem Entity
  * 對應 application_items 資料表，紀錄申請單中的家具細項內容
- * 包含家具類型、數量、照片等欄位
+ * 包含家具類型、數量等欄位
  */
 @Getter
 @Setter
@@ -46,11 +46,6 @@ public class ApplicationItem {
     @Column(name = "quantity", nullable = false)
     private Integer quantity = 0;
 
-    /** 家具照片（多張 URL），直接存成 JSON 字串在 photos 欄位 */
-    @Column(name = "photos", columnDefinition = "TEXT")
-    @Convert(converter = edu.fcu.furniturerecyclingbackend.config.StringListJsonConverter.class)
-    private List<String> photos = new ArrayList<>();
-
     /** 建立時間（含時區），預設 NOW() */
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -60,4 +55,9 @@ public class ApplicationItem {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    @OneToMany(mappedBy = "applicationItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ApplicationItemImage> images = new ArrayList<>();
+    public List<ApplicationItemImage> getImages() { return images; }
+    public void setImages(List<ApplicationItemImage> images) { this.images = images; }
 }

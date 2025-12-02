@@ -1,6 +1,7 @@
 package edu.fcu.furniturerecyclingbackend.service;
 
 import edu.fcu.furniturerecyclingbackend.dto.ApplicationItemDto;
+import edu.fcu.furniturerecyclingbackend.dto.ApplicationItemImageDto;
 import edu.fcu.furniturerecyclingbackend.model.Application;
 import edu.fcu.furniturerecyclingbackend.model.ApplicationItem;
 import edu.fcu.furniturerecyclingbackend.repository.ApplicationItemRepository;
@@ -27,7 +28,7 @@ public class ApplicationItemService {
         ApplicationItem entity = new ApplicationItem();
         entity.setItemName(dto.getItemName());
         entity.setQuantity(dto.getQuantity());
-        entity.setPhotos(dto.getPhotos());
+        // 移除 photos，改用 images，這裡不處理 images，交由 ApplicationService 處理
         if (dto.getApplicationId() != null) {
             Application app = new Application();
             app.setApplicationId(dto.getApplicationId());
@@ -80,13 +81,24 @@ public class ApplicationItemService {
         dto.setItemId(entity.getItemId());
         dto.setItemName(entity.getItemName());
         dto.setQuantity(entity.getQuantity());
-        dto.setPhotos(entity.getPhotos());
+        // 移除 photos，改用 images
         dto.setCreatedAt(entity.getCreatedAt());
         dto.setUpdatedAt(entity.getUpdatedAt());
         if (entity.getApplication() != null) {
             dto.setApplicationId(entity.getApplication().getApplicationId());
         }
         dto.setFurnitureItemId(entity.getFurnitureItemId());
+        // 映射 images
+        if (entity.getImages() != null) {
+            List<ApplicationItemImageDto> imageDtos = entity.getImages().stream().map(img -> {
+                ApplicationItemImageDto imageDto = new ApplicationItemImageDto();
+                imageDto.setImageId(img.getImageId());
+                imageDto.setImageUrl(img.getImageUrl());
+                imageDto.setImageName(img.getImageName());
+                return imageDto;
+            }).collect(Collectors.toList());
+            dto.setImages(imageDtos);
+        }
         return dto;
     }
 }

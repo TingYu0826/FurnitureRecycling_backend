@@ -22,10 +22,8 @@ public class ApplicationItemDto {
     private String itemName;
     /** 家具數量 */
     private Integer quantity;
-    /** 家具照片（多張 URL），直接存成 JSON 字串在 photos 欄位 */
-    private List<String> photos;
-    /** 建立時間 */
+    /** 圖片資訊 */
+    private List<ApplicationItemImageDto> images;
     private Instant createdAt;
-    /** 更新時間 */
     private Instant updatedAt;
 }

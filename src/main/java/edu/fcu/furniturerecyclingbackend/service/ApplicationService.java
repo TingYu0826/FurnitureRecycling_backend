@@ -2,6 +2,7 @@ package edu.fcu.furniturerecyclingbackend.service;
 
 import edu.fcu.furniturerecyclingbackend.dto.ApplicationRequestDto;
 import edu.fcu.furniturerecyclingbackend.dto.ApplicationResponseDto;
+import edu.fcu.furniturerecyclingbackend.dto.ApplicationItemImageDto;
 import edu.fcu.furniturerecyclingbackend.model.*;
 import edu.fcu.furniturerecyclingbackend.repository.ApplicationRepository;
 import edu.fcu.furniturerecyclingbackend.repository.ScheduleRepository;
@@ -9,6 +10,7 @@ import edu.fcu.furniturerecyclingbackend.repository.StationRepository;
 import edu.fcu.furniturerecyclingbackend.repository.FurnitureItemRepository;
 import edu.fcu.furniturerecyclingbackend.repository.ApplicationItemRepository;
 import edu.fcu.furniturerecyclingbackend.repository.AppUsersRepository;
+import edu.fcu.furniturerecyclingbackend.repository.ApplicationItemImageRepository;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class ApplicationService {
     private final FurnitureItemRepository furnitureItemRepository;
     private final ApplicationItemRepository applicationItemRepository;
     private final AppUsersRepository appUsersRepository;
+    private final ApplicationItemImageRepository applicationItemImageRepository;
 
     // 使用 Application#isLocked() 檢查是否鎖定（已受理）
 
@@ -65,7 +68,7 @@ public class ApplicationService {
                 throw new IllegalArgumentException("requestedDate 必須等於 schedule_date");
             }
         }
-        // 新邏輯：使用 DTO 明細重算 totals，並合併相同家具（合併 quantity 與 photos）
+        // 新邏輯：使用 DTO 明細重算 totals，並合併相同家具（合併 quantity）
         if (dto.getItems() == null || dto.getItems().isEmpty()) {
             throw new IllegalArgumentException("申請至少需有一個家具項目");
         }
@@ -82,7 +85,6 @@ public class ApplicationService {
         BigDecimal totalVolume = BigDecimal.ZERO;
 
         Map<Integer, ApplicationItem> groupedItems = new HashMap<>();
-
         for (ApplicationRequestDto.FurnitureItemDto itemDto : dto.getItems()) {
             Integer fid = itemDto.getFurnitureItemId();
             if (fid == null) {
@@ -106,22 +108,17 @@ public class ApplicationService {
                     newItem.setFurnitureItemId(fid);
                     newItem.setItemName(itemDto.getItemName() != null ? itemDto.getItemName() : furn.getItemName());
                     newItem.setQuantity(itemDto.getQuantity());
-                    newItem.setPhotos(new ArrayList<>(itemDto.getPhotos() == null ? List.of() : itemDto.getPhotos()));
+                    // 已移除 photos 欄位，完全不留痕跡
                     return newItem;
                 } else {
                     existing.setQuantity(existing.getQuantity() + itemDto.getQuantity());
-                    List<String> mergedPhotos = new ArrayList<>(existing.getPhotos() == null ? List.of() : existing.getPhotos());
-                    if (itemDto.getPhotos() != null) mergedPhotos.addAll(itemDto.getPhotos());
-                    existing.setPhotos(mergedPhotos);
                     return existing;
                 }
             });
         }
-
         app.setTotalItems(totalItems);
         app.setTotalVolumeM3(totalVolume);
         app.setApplicationItems(new ArrayList<>(groupedItems.values()));
-
         Application saved = applicationRepository.save(app);
         return toDto(saved);
     }
@@ -197,7 +194,7 @@ public class ApplicationService {
          dto.setEditable(!app.isLocked());
          dto.setCreatedAt(app.getCreatedAt());
          dto.setUpdatedAt(app.getUpdatedAt());
-         // map application items (furniture list + photos)
+         // map application items (furniture list)
          if (app.getApplicationItems() != null) {
              var items = app.getApplicationItems().stream().map(ai -> {
                  edu.fcu.furniturerecyclingbackend.dto.ApplicationItemDto itemDto = new edu.fcu.furniturerecyclingbackend.dto.ApplicationItemDto();
@@ -206,9 +203,17 @@ public class ApplicationService {
                  itemDto.setFurnitureItemId(ai.getFurnitureItemId());
                  itemDto.setItemName(ai.getItemName());
                  itemDto.setQuantity(ai.getQuantity());
-                 itemDto.setPhotos(ai.getPhotos());
                  itemDto.setCreatedAt(ai.getCreatedAt());
                  itemDto.setUpdatedAt(ai.getUpdatedAt());
+                 // 查 images
+                 List<ApplicationItemImageDto> imageDtos = ai.getImages().stream().map(img -> {
+                     ApplicationItemImageDto imageDto = new ApplicationItemImageDto();
+                     imageDto.setImageId(img.getImageId());
+                     imageDto.setImageUrl(img.getImageUrl());
+                     imageDto.setImageName(img.getImageName());
+                     return imageDto;
+                 }).toList();
+                 itemDto.setImages(imageDtos);
                  return itemDto;
              }).toList();
              dto.setItems(items);

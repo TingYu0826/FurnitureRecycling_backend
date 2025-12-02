@@ -1,3 +1,5 @@
+-- WARNING: This schema is for context only and is not meant to be run.
+-- Table order and constraints may not be valid for execution.
 
 CREATE TABLE public.app_users (
 user_id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
@@ -10,14 +12,26 @@ line_display_name character varying,
 line_picture_url character varying,
 line_bound_at timestamp with time zone,
 line_email character varying,
+created_at timestamp with time zone,
+updated_at timestamp with time zone,
+is_member boolean NOT NULL DEFAULT false,
 CONSTRAINT app_users_pkey PRIMARY KEY (user_id)
+);
+CREATE TABLE public.application_item_images (
+image_id uuid NOT NULL DEFAULT gen_random_uuid(),
+item_id uuid NOT NULL,
+image_url character varying NOT NULL,
+image_name character varying,
+created_at timestamp with time zone NOT NULL DEFAULT now(),
+updated_at timestamp with time zone NOT NULL DEFAULT now(),
+CONSTRAINT application_item_images_pkey PRIMARY KEY (image_id),
+CONSTRAINT application_item_images_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.application_items(item_id)
 );
 CREATE TABLE public.application_items (
 item_id uuid NOT NULL DEFAULT gen_random_uuid(),
 application_id uuid NOT NULL,
 item_name character varying,
 quantity integer NOT NULL DEFAULT 1,
-photos text DEFAULT ARRAY[]::text[],
 created_at timestamp with time zone NOT NULL DEFAULT now(),
 updated_at timestamp with time zone NOT NULL DEFAULT now(),
 furniture_item_id integer,
@@ -71,13 +85,14 @@ amount smallint NOT NULL,
 CONSTRAINT stations_pkey PRIMARY KEY (station_id)
 );
 CREATE TABLE public.vehicles (
-plate_number text NOT NULL UNIQUE,
-driver_name text,
+plate_number character varying NOT NULL UNIQUE,
+driver_name character varying,
 last_inspection_date date,
 next_inspection_date date,
 last_maintenance_date date,
-box_length double precision NOT NULL,
-box_width double precision NOT NULL,
-box_height double precision NOT NULL,
+box_length numeric NOT NULL,
+box_width numeric NOT NULL,
+box_height numeric NOT NULL,
+status character varying,
 CONSTRAINT vehicles_pkey PRIMARY KEY (plate_number)
 );

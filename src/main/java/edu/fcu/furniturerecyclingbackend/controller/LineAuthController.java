@@ -1,7 +1,6 @@
 package edu.fcu.furniturerecyclingbackend.controller;
 
 import edu.fcu.furniturerecyclingbackend.dto.LineProfile;
-import edu.fcu.furniturerecyclingbackend.model.AppUsers;
 import edu.fcu.furniturerecyclingbackend.repository.AppUsersRepository;
 import edu.fcu.furniturerecyclingbackend.service.LineAuthService;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +14,6 @@ import org.springframework.http.ResponseEntity;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,10 +35,6 @@ public class LineAuthController {
     // Provide a sensible default so tests won't fail when the property is absent
     @Value("${frontend.base-url:/}")
     private String frontendBase; // 例: http://localhost:5180/FurnitureRecycling_Frontend
-
-    // ===========================================================
-    // LINE Login Callback
-    // ===========================================================
     @GetMapping("/callback")
     public ResponseEntity<?> handleLineCallback(
             @RequestParam("code") String code,
