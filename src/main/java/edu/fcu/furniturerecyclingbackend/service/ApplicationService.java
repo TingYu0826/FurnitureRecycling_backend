@@ -108,10 +108,33 @@ public class ApplicationService {
                     newItem.setFurnitureItemId(fid);
                     newItem.setItemName(itemDto.getItemName() != null ? itemDto.getItemName() : furn.getItemName());
                     newItem.setQuantity(itemDto.getQuantity());
-                    // 已移除 photos 欄位，完全不留痕跡
+                    // map images from DTO -> ApplicationItemImage entities
+                    if (itemDto.getImages() != null) {
+                        for (ApplicationItemImageDto imgDto : itemDto.getImages()) {
+                            if (imgDto == null || imgDto.getImageUrl() == null) continue;
+                            ApplicationItemImage img = new ApplicationItemImage();
+                            img.setImageId(UUID.randomUUID());
+                            img.setImageUrl(imgDto.getImageUrl());
+                            img.setImageName(imgDto.getImageName());
+                            // attach to newItem; ApplicationItemImage.setApplicationItem will add back-reference
+                            img.setApplicationItem(newItem);
+                        }
+                    }
                     return newItem;
                 } else {
+                    // 合併數量
                     existing.setQuantity(existing.getQuantity() + itemDto.getQuantity());
+                    // 若前端同類項目也帶 images，將其加入 existing 的 images
+                    if (itemDto.getImages() != null) {
+                        for (ApplicationItemImageDto imgDto : itemDto.getImages()) {
+                            if (imgDto == null || imgDto.getImageUrl() == null) continue;
+                            ApplicationItemImage img = new ApplicationItemImage();
+                            img.setImageId(UUID.randomUUID());
+                            img.setImageUrl(imgDto.getImageUrl());
+                            img.setImageName(imgDto.getImageName());
+                            img.setApplicationItem(existing);
+                        }
+                    }
                     return existing;
                 }
             });
