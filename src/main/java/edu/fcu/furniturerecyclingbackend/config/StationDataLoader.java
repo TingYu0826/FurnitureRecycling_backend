@@ -22,11 +22,11 @@ public class StationDataLoader {
     @PostConstruct
     public void initStations() {
         List<Station> stations = Arrays.asList(
-            createStation("DP001", "一號定點", "台中市西區英才路1號"),
-            createStation("DP002", "二號定點", "台中市西區英才路2號"),
-            createStation("DP003", "三號定點", "台中市西區英才路3號"),
-            createStation("DP004", "四號定點", "台中市西區英才路4號"),
-            createStation("DP005", "五號定點", "台中市西區英才路5號")
+            createStation("DP001", "一號定點", "台中市西屯區文華路100號"),
+            createStation("DP002", "二號定點", "臺中市西屯區西苑路268號"),
+            createStation("DP003", "三號定點", "臺中市西屯區東大路一段555號"),
+            createStation("DP004", "四號定點", "臺中市西屯區寧夏路240號"),
+            createStation("DP005", "五號定點", "臺中市西屯區台灣大道四段1727號")
         );
         for (Station s : stations) {
             if (!stationRepository.existsById(s.getStationId())) {
